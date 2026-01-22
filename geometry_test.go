@@ -13,7 +13,7 @@ func TestDirection(t *testing.T) {
 		}
 
 	}
-	test(DIR_N, 1, DIR_NO)
+	test(DIR_N, 1, DIR_NE)
 	test(DIR_N, 8, DIR_N)
 	test(DIR_N, -1, DIR_NW)
 	test(DIR_N, -4, DIR_S)
@@ -31,17 +31,17 @@ func TestPosition(t *testing.T) {
 	}
 }
 
-func TestPosDirection(t *testing.T) {
+func TestMoveAndDistance(t *testing.T) {
 	p := Position{5, 6}
 
 	for _, d := range DIRECTIONS {
 		p2 := p.Move(d, 4)
-		d2, _, ok := p.Direction(p2)
-		if !ok {
-			t.Error(ok)
+		if p.Distance(p2) != 4 {
+			t.Error(p, d, p2, p.Distance(p2))
 		}
-		if d != d2 {
-			t.Error(d, d2)
+		p3 := p2.Move(d.Reverse(), 4)
+		if p3 != p {
+			t.Error(p, d, p3)
 		}
 	}
 }

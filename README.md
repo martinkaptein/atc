@@ -33,16 +33,14 @@ Keep in mind that the binary builds may be outdated, for latest features please 
 
 ## Building and compiling
 
-Install golang for your platform from [the Golang website](https://golang.org/).
+Install Go 1.22+ for your platform from [the Go website](https://go.dev/dl/).
 
 Clone this repo:
 
 `git clone https://github.com/martinkaptein/atc.git`
 `cd atc`
 
-Run `go build`.
-
-If there are errors with missing stuff, run `go get github.com/missingstuff`, then re-run `go build`.
+Run `go build ./...`.
 
 A `atc` should appear in the working folder.
 
@@ -60,10 +58,8 @@ Download the Windows executable from `wget https://raw.githubusercontent.com/mar
 Windows build instructions:
 
 ```
-go build
-(if errors occur)
-go mod init puppy
-go mod tidy
+go build ./...
+go test ./...
 ```
 
 Tested and working on cygwin.

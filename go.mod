@@ -1,6 +1,6 @@
-module puppy
+module github.com/martinkaptein/atc
 
-go 1.18
+go 1.22
 
 require github.com/nsf/termbox-go v1.1.1
 
