@@ -93,8 +93,8 @@ func DrawGame(game *GameState) {
 
 func RunGame(rules *GameRules, board *Board, diff *Difficulty, seed int64) {
 	tick_time := time.Duration(SECONDS_PER_TICK) * time.Second
-	timer := time.NewTimer(tick_time)
-	defer timer.Stop()
+	ticker := time.NewTicker(tick_time)
+	defer ticker.Stop()
 
 	game := NewGame(rules, board, diff, seed)
 
@@ -113,9 +113,8 @@ func RunGame(rules *GameRules, board *Board, diff *Difficulty, seed int64) {
 		termbox.Flush()
 
 		select {
-		case <-timer.C:
+		case <-ticker.C:
 			game.Tick()
-			timer.Reset(tick_time)
 
 		case ev := <-events:
 			switch ev.Type {
@@ -143,7 +142,7 @@ func RunGame(rules *GameRules, board *Board, diff *Difficulty, seed int64) {
 						game.Tick()
 
 						if game.rules.skip_to_next_tick {
-							timer.Reset(tick_time)
+							ticker.Reset(tick_time)
 						}
 					case '?':
 						help_visible = true

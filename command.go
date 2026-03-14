@@ -44,7 +44,7 @@ func (c *Command) Apply(p *Plane) string {
 		res = p.DoTurn(-c.arg)
 	case 'R': // turn right 0-4
 		res = p.DoTurn(c.arg)
-	case 'A': // change altitude 0-5 (0: aproach)
+	case 'A': // change altitude 0-5 (0: approach)
 		res = p.DoHeight(c.arg)
 	// case 'S': handled above
 	case 'M': // maintain current altitude

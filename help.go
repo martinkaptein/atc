@@ -3,7 +3,7 @@ package main
 var HELP []string = []string{
 	`
       Commands:
-        <aircraft>A0     aproach airport
+        <aircraft>A0     approach airport
         <aircraft>A<1-5> assign altitude
         <aircraft>M      maintain current altitude
         <aircraft>L<0-4> turn left

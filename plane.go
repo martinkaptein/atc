@@ -14,7 +14,7 @@ const (
 	StateWaiting  = iota
 	StateRolling  = iota
 	StateFlying   = iota
-	StateAproach  = iota
+	StateApproach = iota
 
 	StateLanded   = iota
 	StateDeparted = iota
@@ -48,9 +48,9 @@ type Plane struct {
 	last_height    int
 	initial_height int
 
-	hold_at_navaid   bool
-	is_holding       bool
-	clear_to_aproach rune
+	hold_at_navaid    bool
+	is_holding        bool
+	clear_to_approach rune
 }
 
 func (p *Plane) Tick(game *GameState) (er *EndReason) {
@@ -109,7 +109,7 @@ func (p *Plane) DoTick(game *GameState) *EndReason {
 		p.ApplyWants()
 
 		p.state = StateFlying
-	case StateFlying, StateAproach:
+	case StateFlying, StateApproach:
 		if p.is_holding {
 			p.Direction = p.Direction.Left(1)
 		}
@@ -126,7 +126,7 @@ func (p *Plane) DoTick(game *GameState) *EndReason {
 				p.is_holding = true
 			}
 
-			if ep, ok := game.board.entrypoints[p.clear_to_aproach]; ok {
+			if ep, ok := game.board.entrypoints[p.clear_to_approach]; ok {
 				// always use the direction of the airport.
 				p.Direction = ep.Direction
 			}
@@ -207,7 +207,7 @@ func (p *Plane) UpdatePosition(game *GameState) *EndReason {
 		}
 	}
 
-	if p.state == StateAproach {
+	if p.state == StateApproach {
 		ap := game.board.GetEntryPoint(next_pos)
 		if ap != nil {
 			if ap == p.exit && p.height == 0 {
@@ -240,7 +240,7 @@ func (p *Plane) DoTurn(c int) bool {
 	}
 	p.is_holding = false
 	p.hold_at_navaid = false
-	p.clear_to_aproach = 0
+	p.clear_to_approach = 0
 	return true
 }
 
@@ -250,11 +250,11 @@ func (p *Plane) DoHeight(h int) bool {
 	}
 
 	if h == 0 {
-		// aproach
+		// approach
 		if p.state != StateFlying {
 			return false
 		}
-		p.state = StateAproach
+		p.state = StateApproach
 		p.want_height = h
 		return true
 	}
@@ -270,7 +270,7 @@ func (p *Plane) DoHeight(h int) bool {
 
 func (p *Plane) DoHold() bool {
 	p.hold_at_navaid = true
-	p.clear_to_aproach = 0
+	p.clear_to_approach = 0
 	return true
 }
 
@@ -283,7 +283,7 @@ func (p *Plane) DoKeep() bool {
 }
 
 func (p *Plane) TurnAtNavaid(navaid rune) bool {
-	p.clear_to_aproach = navaid
+	p.clear_to_approach = navaid
 	p.hold_at_navaid = false
 	return true
 }
@@ -299,16 +299,16 @@ func (p Plane) IsActive() bool {
 		p.state == StateWaiting ||
 		p.state == StateRolling ||
 		p.state == StateFlying ||
-		p.state == StateAproach
+		p.state == StateApproach
 }
 func (p Plane) IsFlying() bool {
-	return p.state == StateFlying || p.state == StateAproach
+	return p.state == StateFlying || p.state == StateApproach
 }
 func (p Plane) IsConsumingFuel() bool {
 	return p.state == StateWaiting ||
 		p.state == StateRolling ||
 		p.state == StateFlying ||
-		p.state == StateAproach
+		p.state == StateApproach
 }
 
 func (p Plane) IsDone() bool {
@@ -352,7 +352,7 @@ func (p Plane) State() string {
 	}
 
 	// height not shown on approach
-	show_height := p.want_height != p.height && p.state != StateAproach
+	show_height := p.want_height != p.height && p.state != StateApproach
 	show_dir := p.want_turn != 0
 
 	if show_height && show_dir {
@@ -377,9 +377,9 @@ func (p Plane) StateMessage() string {
 		res += " -- Rolling! --"
 	case p.is_holding:
 		res += " -- Holding --"
-	case p.state == StateAproach:
+	case p.state == StateApproach:
 		res += " -- Final Approach --"
-	case p.clear_to_aproach != 0:
+	case p.clear_to_approach != 0:
 		res += " -- Cleared --"
 	case p.state == StateLanded:
 		res += " -- Landed --"

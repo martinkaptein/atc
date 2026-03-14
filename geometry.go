@@ -58,26 +58,26 @@ func (d Direction) String() string {
 	}
 }
 
-func ParseDirection(s string) Direction {
+func ParseDirection(s string) (Direction, error) {
 	switch s {
 	case "N":
-		return DIR_N
+		return DIR_N, nil
 	case "NE":
-		return DIR_NE
+		return DIR_NE, nil
 	case "E":
-		return DIR_E
+		return DIR_E, nil
 	case "SE":
-		return DIR_SE
+		return DIR_SE, nil
 	case "S":
-		return DIR_S
+		return DIR_S, nil
 	case "SW":
-		return DIR_SW
+		return DIR_SW, nil
 	case "W":
-		return DIR_W
+		return DIR_W, nil
 	case "NW":
-		return DIR_NW
+		return DIR_NW, nil
 	default:
-		panic("unknown direction")
+		return 0, fmt.Errorf("unknown direction: %q", s)
 	}
 }
 

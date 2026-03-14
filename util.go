@@ -80,9 +80,15 @@ func ChooseRoute(r *rand.Rand, a []Route) Route {
 
 // split and deindent lines (1st line as reference)
 func SplitLines(s string) []string {
+	if s == "" {
+		return []string{}
+	}
 	lines := strings.Split(s, "\n")
-	for lines[0] == "" {
+	for len(lines) > 0 && lines[0] == "" {
 		lines = lines[1:]
+	}
+	if len(lines) == 0 {
+		return []string{}
 	}
 
 	l0 := lines[0]

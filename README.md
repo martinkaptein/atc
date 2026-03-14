@@ -4,18 +4,16 @@ This is a fork of [ndecker/atc](https://github.com/ndecker/atc), which is itself
 
 ## Installation
 
-[Download the binary here](https://github.com/martinkaptein/atc/releases/tag/v1)
+Download the latest binary from the GitHub Releases page.
 
 ### Instructions for MacOS and Linux
 
-In order to use the provided binaries, find the binary of your choice inside [/binaries](/binaries).
-
-Then download the binary, make it executable and run it:
+Download the binary for your platform, make it executable and run it:
 
 (example)
 ```
-wget https://raw.githubusercontent.com/martinkaptein/atc/master/binaries/atc_macOS-64bit
-chmod +x atc_osx_x64
+curl -LO https://github.com/martinkaptein/atc/releases/latest/download/atc_macOS-64bit
+chmod +x atc_macOS-64bit
 ./atc_macOS-64bit
 ```
  
@@ -24,7 +22,7 @@ Alternatively place it in your path to run it everywhere from the terminal:
 cp atc_macOS-64bit /usr/local/bin/atc
 ```
 
-*Subsitute atc_macOS-64bit with your binary name according to your platform.*
+*Substitute atc_macOS-64bit with your binary name according to your platform.*
 
 Now you can run it by just typing `atc` in the terminal.
 
@@ -53,7 +51,7 @@ Alternatively place it in your $PATH.
 
 ## Windows
 
-Download the Windows executable from `wget https://raw.githubusercontent.com/martinkaptein/atc/master/binaries/atc_windows.exe`.
+Download the Windows executable from the GitHub Releases page.
 
 Windows build instructions:
 

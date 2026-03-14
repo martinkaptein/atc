@@ -16,7 +16,7 @@ var (
 		&Difficulty{"Impossible", 16 * Minutes, 26},
 	}
 
-	DEFAULT_BOARD *Board = ParseBoard("ATC Standard", `
+	DEFAULT_BOARD *Board = mustParseBoard("ATC Standard", `
         .....1....2.........3....
         .........................
         .........................
@@ -52,7 +52,7 @@ var (
         2: =-=-W  %-%-NW =-%-W %-=-NW
     `)
 
-	CROSSWAYS_BOARD *Board = ParseBoard("Crossways", `
+	CROSSWAYS_BOARD *Board = mustParseBoard("Crossways", `
         .....4.........6.........8.....
         ...............................
         ...............................
@@ -88,7 +88,7 @@ var (
         1: =-4-W  =-5-W  =-6-W  =-7-W  =-8-W   =-9-W
     `)
 
-	NOFLY_BOARD *Board = ParseBoard("NoFly Zone", `
+	NOFLY_BOARD *Board = mustParseBoard("NoFly Zone", `
         ............5....6............
         ..............................
         ..............................
@@ -178,7 +178,15 @@ func (r Route) String() string {
 	return fmt.Sprintf("%s-%s", string(r.entry), string(r.exit))
 }
 
-func ParseBoard(name string, s string, rs string) *Board {
+func mustParseBoard(name string, s string, rs string) *Board {
+	board, err := ParseBoard(name, s, rs)
+	if err != nil {
+		panic(err)
+	}
+	return board
+}
+
+func ParseBoard(name string, s string, rs string) (*Board, error) {
 	b := &Board{
 		name:        name,
 		entrypoints: make(map[rune]*EntryPoint),
@@ -197,15 +205,14 @@ func ParseBoard(name string, s string, rs string) *Board {
 			if b.width == 0 {
 				b.width = len(l)
 			} else if b.width != len(l) {
-				fmt.Println(l, len(l), b.width)
-				panic("inconsistent width")
+				return nil, fmt.Errorf("inconsistent width: %q has %d, expected %d", l, len(l), b.width)
 			}
 		}
 	}
 
 	b.height = len(lines)
 	if b.height <= 0 {
-		panic("board has no height")
+		return nil, fmt.Errorf("board has no height")
 	}
 
 	for x := 0; x < b.width; x += 1 {
@@ -243,7 +250,7 @@ func ParseBoard(name string, s string, rs string) *Board {
 				b.nofly = append(b.nofly, pos)
 			case '.':
 			default:
-				panic("unknown spec: " + string(ch))
+				return nil, fmt.Errorf("unknown spec: %q", string(ch))
 			}
 		}
 	}
@@ -256,7 +263,13 @@ func ParseBoard(name string, s string, rs string) *Board {
 		}
 
 		parts := strings.SplitN(l, ":", 2)
-		weight, _ := strconv.Atoi(parts[0])
+		if len(parts) != 2 {
+			return nil, fmt.Errorf("invalid route line: %q", l)
+		}
+		weight, err := strconv.Atoi(parts[0])
+		if err != nil {
+			return nil, fmt.Errorf("invalid weight %q: %w", parts[0], err)
+		}
 		routes := strings.Split(parts[1], " ")
 		for _, r := range routes {
 			if r == "" {
@@ -264,17 +277,24 @@ func ParseBoard(name string, s string, rs string) *Board {
 			}
 
 			r_parts := strings.SplitN(r, "-", 3)
+			if len(r_parts) != 3 {
+				return nil, fmt.Errorf("invalid route spec: %q", r)
+			}
 
+			dir, err := ParseDirection(r_parts[2])
+			if err != nil {
+				return nil, err
+			}
 			route := Route{
 				entry:     rune(r_parts[0][0]),
 				exit:      rune(r_parts[1][0]),
-				Direction: ParseDirection(r_parts[2]),
+				Direction: dir,
 				weight:    weight,
 			}
 			_, ok_entry := b.entrypoints[route.entry]
 			_, ok_exit := b.entrypoints[route.exit]
 			if !ok_entry || !ok_exit {
-				panic("unknown entrypoint: " + string(route.entry) + " or " + string(route.exit))
+				return nil, fmt.Errorf("unknown entrypoint: %q or %q", string(route.entry), string(route.exit))
 			}
 			b.routes = append(b.routes, route)
 
@@ -282,5 +302,5 @@ func ParseBoard(name string, s string, rs string) *Board {
 
 	}
 
-	return b
+	return b, nil
 }
