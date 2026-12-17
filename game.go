@@ -115,12 +115,12 @@ func (g *GameState) doTick() *EndReason {
 		}
 	}
 
-	for _, p1 := range g.planes {
-		for _, p2 := range g.planes {
-			if p1 == p2 {
-				continue
-			}
-			if !p1.IsFlying() || !p2.IsFlying() {
+	for i, p1 := range g.planes {
+		if !p1.IsFlying() {
+			continue
+		}
+		for _, p2 := range g.planes[i+1:] {
+			if !p2.IsFlying() {
 				continue
 			}
 
@@ -168,9 +168,10 @@ func (g *GameState) String() string {
 	return res
 }
 
-func NewGame(rules *GameRules, board *Board, diff *Difficulty, seed int64) *GameState {
+func NewGame(preset *GameRules, board *Board, diff *Difficulty, seed int64) (*GameState, error) {
+	rules := *preset
 	slowest_plane_ticks := 1
-	for _, pt := range PlaneTypes(rules) {
+	for _, pt := range PlaneTypes(&rules) {
 		slowest_plane_ticks = Max(slowest_plane_ticks, int(pt.ticks_per_move))
 	}
 
@@ -179,15 +180,18 @@ func NewGame(rules *GameRules, board *Board, diff *Difficulty, seed int64) *Game
 		int(rules.last_plane_start),
 		board.width*slowest_plane_ticks))
 
-	planes := MakePlanes(rules, board, diff, seed)
+	planes, err := MakePlanes(&rules, board, diff, seed)
+	if err != nil {
+		return nil, err
+	}
 
 	var game = &GameState{
 		seed:  seed,
-		rules: rules,
+		rules: &rules,
 		board: board,
 
 		clock:  diff.duration,
 		planes: planes,
 	}
-	return game
+	return game, nil
 }

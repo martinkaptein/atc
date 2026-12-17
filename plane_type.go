@@ -17,7 +17,7 @@ type PlaneType struct {
 	initial_fuel Ticks
 
 	immediate_turn  bool
-	can_hoover      bool
+	can_hover       bool
 	can_enter_nofly bool
 
 	entry_exit_routes bool
@@ -44,7 +44,7 @@ var (
 		initial_fuel: 15 * Minutes,
 
 		immediate_turn: false,
-		can_hoover:     false,
+		can_hover:      false,
 
 		entry_exit_routes: true,
 		airport_loop:      false,
@@ -69,7 +69,7 @@ var (
 		initial_fuel: 21 * Minutes,
 
 		immediate_turn: false,
-		can_hoover:     false,
+		can_hover:      false,
 
 		entry_exit_routes: true,
 		airport_loop:      true,
@@ -94,7 +94,7 @@ var (
 		initial_fuel: 15 * Minutes,
 
 		immediate_turn: true,
-		can_hoover:     true,
+		can_hover:      true,
 
 		entry_exit_routes: false,
 		airport_loop:      false,
@@ -119,7 +119,7 @@ var (
 		initial_fuel: 15 * Minutes,
 
 		immediate_turn:  false,
-		can_hoover:      false,
+		can_hover:       false,
 		can_enter_nofly: true,
 
 		entry_exit_routes: true,

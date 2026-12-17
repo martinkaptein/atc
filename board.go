@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -220,6 +221,9 @@ func ParseBoard(name string, s string, rs string) (*Board, error) {
 			pos := Position{x: x, y: y}
 
 			ch := lines[y][x]
+			if _, exists := b.entrypoints[rune(ch)]; exists {
+				return nil, fmt.Errorf("duplicate entry point %q", ch)
+			}
 			switch ch {
 			case '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
 				b.entrypoints[rune(ch)] = &EntryPoint{
@@ -229,12 +233,18 @@ func ParseBoard(name string, s string, rs string) (*Board, error) {
 				}
 			case '%', '=':
 				// find direction for airport
-				var dir Direction
+				dir := Direction(DIR_MAX)
 				for _, d := range DIRECTIONS {
 					pos2 := pos.Move(d, 1)
-					if lines[pos2.y][pos2.x] == '+' {
+					if b.Contains(pos2) && lines[pos2.y][pos2.x] == '+' {
+						if dir != DIR_MAX {
+							return nil, fmt.Errorf("multiple direction markers for airport %q", ch)
+						}
 						dir = d
 					}
+				}
+				if dir == DIR_MAX {
+					return nil, fmt.Errorf("missing direction marker for airport %q", ch)
 				}
 				b.entrypoints[rune(ch)] = &EntryPoint{
 					sign:       rune(ch),
@@ -255,7 +265,7 @@ func ParseBoard(name string, s string, rs string) (*Board, error) {
 		}
 	}
 
-	// TODO: better parsing
+	totalWeight := 0
 	for _, l := range strings.Split(rs, "\n") {
 		l = strings.Trim(l, " \r\n")
 		if l == "" || l[0] == '#' {
@@ -270,14 +280,14 @@ func ParseBoard(name string, s string, rs string) (*Board, error) {
 		if err != nil {
 			return nil, fmt.Errorf("invalid weight %q: %w", parts[0], err)
 		}
-		routes := strings.Split(parts[1], " ")
+		routes := strings.Fields(parts[1])
+		if len(routes) == 0 || weight <= 0 || weight > (math.MaxInt-totalWeight)/len(routes) {
+			return nil, fmt.Errorf("invalid routes or weight: %q", l)
+		}
+		totalWeight += weight * len(routes)
 		for _, r := range routes {
-			if r == "" {
-				continue
-			}
-
 			r_parts := strings.SplitN(r, "-", 3)
-			if len(r_parts) != 3 {
+			if len(r_parts) != 3 || len(r_parts[0]) != 1 || len(r_parts[1]) != 1 {
 				return nil, fmt.Errorf("invalid route spec: %q", r)
 			}
 
@@ -297,9 +307,10 @@ func ParseBoard(name string, s string, rs string) (*Board, error) {
 				return nil, fmt.Errorf("unknown entrypoint: %q or %q", string(route.entry), string(route.exit))
 			}
 			b.routes = append(b.routes, route)
-
 		}
-
+	}
+	if len(b.routes) == 0 {
+		return nil, fmt.Errorf("board has no routes")
 	}
 
 	return b, nil

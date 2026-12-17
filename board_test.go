@@ -16,3 +16,31 @@ func TestDefaultBoardLoaded(t *testing.T) {
 		t.Fatal("expected routes on default board")
 	}
 }
+
+func TestInvalidBoard(t *testing.T) {
+	for _, tc := range []struct{ grid, routes string }{
+		{"01", "1: -1-E"},
+		{"01", "1: 0--E"},
+		{"01", "1: 00-1-E"},
+		{"01", "0: 0-1-E"},
+		{"01", "-1: 0-1-E"},
+		{"01", ""},
+		{"001", "1: 0-1-E"},
+		{"=1", "1: =-1-E"},
+		{"+=+1", "1: =-1-E"},
+	} {
+		if _, err := ParseBoard("invalid", tc.grid, tc.routes); err == nil {
+			t.Errorf("accepted grid %q, routes %q", tc.grid, tc.routes)
+		}
+	}
+}
+
+func TestEdgeAirport(t *testing.T) {
+	b, err := ParseBoard("edge", "=+1", "1: =-1-E")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.entrypoints['='].Direction != DIR_E {
+		t.Error("airport should face east")
+	}
+}

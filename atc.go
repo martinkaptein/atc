@@ -2,20 +2,19 @@ package main
 
 import (
 	"fmt"
-	termbox "github.com/nsf/termbox-go"
+	"math"
 	"os"
 	"os/signal"
 	"strconv"
 	"syscall"
 	"time"
-	"unicode"
+
+	termbox "github.com/nsf/termbox-go"
 )
 
-var (
-	events chan termbox.Event = make(chan termbox.Event, 0)
-)
+var events = make(chan termbox.Event)
 
-func DrawGame(game *GameState) {
+func DrawGame(game *GameState, paused bool) {
 	termbox.Clear(termbox.ColorDefault, termbox.ColorDefault)
 	termw, termh := termbox.Size()
 
@@ -86,79 +85,72 @@ func DrawGame(game *GameState) {
 			x0 = print(x0, y, " ", p.Marker())
 		}
 		print(x, y+1, "(Press Esc to quit / R to restart same game)")
+	} else if paused {
+		printC(x, y, termbox.AttrReverse, " PAUSED ", "  / Resume  ? Help  Tab Planes  Esc Quit ")
+	} else if game.ci.buf == "" && game.ci.last == "" {
+		print(x, y, "/ Pause  ? Help  Tab Planes  Esc Quit")
 	} else {
 		print(x, y, game.ci.StatusLine())
 	}
 }
 
-func RunGame(rules *GameRules, board *Board, diff *Difficulty, seed int64) {
-	tick_time := time.Duration(SECONDS_PER_TICK) * time.Second
-	ticker := time.NewTicker(tick_time)
-	defer ticker.Stop()
-
-	game := NewGame(rules, board, diff, seed)
-
-	var help_visible bool = false
-	var help_screen uint = 0
-	var planes_visible bool = false
-
+func RunGame(rules *GameRules, board *Board, diff *Difficulty, seed int64) error {
 	for {
-		DrawGame(game)
-		if help_visible {
-			DrawHelp(help_screen)
+		game, err := NewGame(rules, board, diff, seed)
+		if err != nil {
+			return err
 		}
-		if planes_visible {
-			planes_visible = DrawPlanes(game)
+		restart, err := playGame(game, events, drawScreen)
+		if err != nil || !restart {
+			return err
 		}
-		termbox.Flush()
+	}
+}
 
+func drawScreen(game *GameState, ui *gameControls) error {
+	DrawGame(game, ui.paused)
+	switch {
+	case ui.confirming:
+		DrawWindow("Quit this game?", "", []string{
+			"Your progress will be lost.",
+			"",
+			"Y  Quit     N / Esc  Cancel",
+		}, nil)
+	case ui.help:
+		DrawHelp(ui.page)
+	case ui.planes:
+		ui.planes = DrawPlanes(game)
+	}
+	return termbox.Flush()
+}
+
+func playGame(game *GameState, input <-chan termbox.Event, draw func(*GameState, *gameControls) error) (restart bool, err error) {
+	ui := gameControls{nextTick: time.Now().Add(tickInterval)}
+	timer := time.NewTimer(tickInterval)
+	defer timer.Stop()
+	for {
+		if err := draw(game, &ui); err != nil {
+			return false, err
+		}
+
+		if ui.frozen() || game.end_reason != nil {
+			timer.Stop()
+		} else {
+			timer.Reset(time.Until(ui.nextTick))
+		}
 		select {
-		case <-ticker.C:
+		case <-timer.C:
 			game.Tick()
-
-		case ev := <-events:
-			switch ev.Type {
-			case termbox.EventKey:
-				switch {
-				case help_visible:
-					DialogKeys(ev, &help_visible, &help_screen)
-				case planes_visible:
-					DialogKeys(ev, &planes_visible, nil)
-				default:
-					switch ev.Ch {
-					case 0:
-						switch ev.Key {
-						case termbox.KeyEsc:
-							return // end game
-						case termbox.KeySpace,
-							termbox.KeyEnter:
-							game.ci.Clear()
-						case termbox.KeyBackspace, termbox.KeyBackspace2:
-							game.ci.Clear()
-						case termbox.KeyTab:
-							planes_visible = true
-						}
-					case ',':
-						game.Tick()
-
-						if game.rules.skip_to_next_tick {
-							ticker.Reset(tick_time)
-						}
-					case '?':
-						help_visible = true
-					case 'R', 'r':
-						if game.end_reason != nil {
-							game = NewGame(rules, board, diff, seed)
-						} else {
-							game.KeyPressed(unicode.ToUpper(ev.Ch))
-						}
-					default:
-						game.KeyPressed(unicode.ToUpper(ev.Ch))
-					}
-				}
-
-			case termbox.EventResize:
-				// nothing; just redraw
+			ui.nextTick = time.Now().Add(tickInterval)
+		case ev := <-input:
+			if ev.Type != termbox.EventKey {
+				continue // redraw on resize
+			}
+			switch ui.key(game, ev, time.Now()) {
+			case leaveGame:
+				return false, nil
+			case restartGame:
+				return true, nil
 			}
 		}
 	}
@@ -189,7 +181,9 @@ func MainMenu() {
 			return
 		case 0:
 			seed := RandSeed()
-			RunGame(rules, board, diff, seed)
+			if err := RunGame(rules, board, diff, seed); err != nil {
+				RunMenu(err.Error(), []string{"Back to menu"}, 0)
+			}
 		case 2:
 			board = BoardMenu(board)
 		case 3:
@@ -321,12 +315,44 @@ func OptionsMenu(rules *GameRules) *GameRules {
 	}
 }
 
-func main() {
-	var err error
+func parseArgs(args []string) (*Difficulty, error) {
+	if len(args) == 0 {
+		return nil, nil // interactive menu
+	}
+	usage := fmt.Errorf("usage: atc [minutes [planes]]")
+	if len(args) > 2 {
+		return nil, usage
+	}
+	minutes, err := strconv.Atoi(args[0])
+	if err != nil || minutes > math.MaxInt/TICKS_PER_MINUTE {
+		return nil, usage
+	}
+	duration := Ticks(Max(minutes, 16)) * Minutes
+	count := 26
+	if len(args) == 2 {
+		count, err = strconv.Atoi(args[1])
+		// At most 26 callsigns can be active in any one tick.
+		if err != nil || count <= 0 || (count-1)/26 >= int(duration) {
+			return nil, fmt.Errorf("invalid aircraft count for this game duration")
+		}
+	}
+	return &Difficulty{duration: duration, num_planes: count}, nil
+}
 
-	err = termbox.Init()
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	diff, err := parseArgs(os.Args[1:])
 	if err != nil {
-		panic(err)
+		return err
+	}
+	if err := termbox.Init(); err != nil {
+		return fmt.Errorf("cannot open interactive terminal: %w", err)
 	}
 	defer termbox.Close()
 	termbox.HideCursor()
@@ -356,36 +382,9 @@ func main() {
 		}
 	}()
 
-	usage := func() {
-		termbox.Close()
-		fmt.Println("usage: atc [time [planes]]")
-		os.Exit(1)
+	if diff != nil {
+		return RunGame(&ATC_ORIGINAL_RULES, DEFAULT_BOARD, diff, RandSeed())
 	}
-
-	num_planes := 26
-	switch len(os.Args) {
-	case 3:
-		num_planes, err = strconv.Atoi(os.Args[2])
-		if err != nil {
-			usage()
-		}
-		fallthrough
-	case 2:
-		time, err := strconv.Atoi(os.Args[1])
-		if err != nil {
-			usage()
-		}
-
-		time = Max(time, 16) // minimum 16 minutes
-		diff := &Difficulty{
-			duration:   Ticks(time) * Minutes,
-			num_planes: num_planes,
-		}
-		seed := RandSeed()
-		RunGame(&ATC_ORIGINAL_RULES, DEFAULT_BOARD, diff, seed)
-	case 1:
-		MainMenu()
-	default:
-		usage()
-	}
+	MainMenu()
+	return nil
 }

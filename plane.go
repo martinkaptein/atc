@@ -38,7 +38,7 @@ type Plane struct {
 	fuel_left Ticks
 
 	Position
-	is_hoovering bool
+	is_hovering bool
 
 	Direction
 	want_turn int
@@ -74,12 +74,13 @@ func (p *Plane) DoTick(game *GameState) *EndReason {
 		}
 	}
 
+	// A slower aircraft can hold altitude for a tick between moves.
+	// Its last climb or descent must not count as a second crossover.
+	p.last_height = p.height
 	if p.wait_ticks > 0 {
 		p.wait_ticks -= 1
 		return nil
 	}
-
-	p.last_height = p.height
 
 	switch p.state {
 	case StatePending:
@@ -179,7 +180,7 @@ func (p *Plane) ApplyWants() {
 
 func (p *Plane) UpdatePosition(game *GameState) *EndReason {
 	next_pos := p.Position
-	if !p.is_hoovering {
+	if !p.is_hovering {
 		next_pos = p.Position.Move(p.Direction, 1)
 	}
 
@@ -216,8 +217,8 @@ func (p *Plane) UpdatePosition(game *GameState) *EndReason {
 			}
 
 			// call off landing
-			if !p.is_hoovering {
-				// if hoovering over the airport do not reset to flying
+			if !p.is_hovering {
+				// if hovering over the airport do not reset to flying
 				p.state = StateFlying
 				p.height = 1
 			}
@@ -275,10 +276,10 @@ func (p *Plane) DoHold() bool {
 }
 
 func (p *Plane) DoKeep() bool {
-	if !p.typ.can_hoover {
+	if !p.typ.can_hover {
 		return false
 	}
-	p.is_hoovering = !p.is_hoovering
+	p.is_hovering = !p.is_hovering
 	return true
 }
 
@@ -343,8 +344,8 @@ func (p Plane) State() string {
 	res := fmt.Sprintf("%s%c %c-%c %-2s",
 		p.Marker(), p.typ.mark, p.entry.sign, p.exit.sign, p.Direction)
 
-	if p.is_hoovering {
-		res += " H "
+	if p.is_hovering {
+		res += " Hovering "
 	}
 
 	if p.fuel_left >= FUEL_INDICATOR {
@@ -390,89 +391,106 @@ func (p Plane) StateMessage() string {
 	return res
 }
 
-func MakePlanes(rules *GameRules, board *Board, diff *Difficulty, seed int64) []*Plane {
+func (typ *PlaneType) canFly(entry, exit *EntryPoint) bool {
+	return (typ.entry_exit_routes || entry.is_airport || exit.is_airport) &&
+		(typ.airport_loop || entry != exit || !entry.is_airport) &&
+		(typ.airport_entry || !entry.is_airport) &&
+		(typ.airport_exit || !exit.is_airport)
+}
+
+func entryAvailable(planes []*Plane, entry *EntryPoint, height int, start Ticks) bool {
+	if entry.is_airport {
+		return true
+	}
+	for _, p := range planes {
+		if p.entry == entry && p.initial_height == height &&
+			Ticks(Abs(int(p.start-start))) < REUSE_ENTRYPOINT_TIME {
+			return false
+		}
+	}
+	return true
+}
+
+func newPlane(typ *PlaneType, board *Board, route Route, start Ticks, height int) *Plane {
+	entry, exit := board.entrypoints[route.entry], board.entrypoints[route.exit]
+	return &Plane{
+		typ:            typ,
+		entry:          entry,
+		exit:           exit,
+		Position:       entry.Position,
+		Direction:      route.Direction,
+		start:          start,
+		fuel_left:      typ.initial_fuel,
+		height:         height,
+		want_height:    height,
+		initial_height: height,
+		hold_at_navaid: exit.is_airport,
+	}
+}
+
+// A short game can exhaust every entry/altitude pair before the normal
+// cutoff. Try later waves one separation interval apart, but only for
+// aircraft that still have time to cross the board. The clock counts down.
+func lateFlight(r *rand.Rand, planes []*Plane, board *Board, types []*PlaneType, cutoff Ticks) *Plane {
+	order := r.Perm(len(board.routes))
+	for start := cutoff - REUSE_ENTRYPOINT_TIME; start > 0; start -= REUSE_ENTRYPOINT_TIME {
+		for _, typ := range types {
+			if start < Ticks(board.width)*typ.ticks_per_move {
+				continue
+			}
+			for _, i := range order {
+				route := board.routes[i]
+				entry, exit := board.entrypoints[route.entry], board.entrypoints[route.exit]
+				if entry.is_airport || !typ.canFly(entry, exit) {
+					continue
+				}
+				for h := typ.entry_min_height; h <= typ.entry_max_height; h++ {
+					if entryAvailable(planes, entry, h, start) {
+						return newPlane(typ, board, route, start, h)
+					}
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func MakePlanes(rules *GameRules, board *Board, diff *Difficulty, seed int64) ([]*Plane, error) {
+	types := PlaneTypes(rules)
+	if len(types) == 0 {
+		return nil, fmt.Errorf("Enable at least one aircraft type")
+	}
+	if diff.num_planes <= 0 || rules.last_plane_start > diff.duration {
+		return nil, fmt.Errorf("Invalid aircraft count or game duration")
+	}
+
 	planes := make([]*Plane, 0, diff.num_planes)
-
 	r := rand.New(rand.NewSource(seed))
-	plane_types := PlaneTypes(rules)
-
-	for n := 0; n < diff.num_planes; n++ {
+	for len(planes) < diff.num_planes {
 		var plane *Plane
-		tries := 0
-
-	retry_plane: // try until valid plan found
-		for {
-			if tries > 100 {
-				panic(fmt.Sprintf("cannot find valid plane (found already %d planes)", len(planes)))
-			}
-			tries++
-
-			typ := ChoosePlaneType(r, plane_types)
+		for tries := 0; tries <= 100; tries++ {
+			typ := ChoosePlaneType(r, types)
 			route := ChooseRoute(r, board.routes)
-
-			// entries are present. checked in board.go
-			entry := board.entrypoints[route.entry]
-			exit := board.entrypoints[route.exit]
-
-			if !typ.entry_exit_routes && !entry.is_airport && !exit.is_airport {
-				continue retry_plane
+			entry, exit := board.entrypoints[route.entry], board.entrypoints[route.exit]
+			if !typ.canFly(entry, exit) {
+				continue
 			}
-
-			if !typ.airport_loop && entry == exit && entry.is_airport {
-				continue retry_plane
-			}
-
-			if !typ.airport_entry && entry.is_airport {
-				continue retry_plane
-			}
-
-			if !typ.airport_exit && exit.is_airport {
-				continue retry_plane
-			}
-
 			start := Ticks(RandRange(r, int(rules.last_plane_start), int(diff.duration)))
-
 			height := RandRange(r, typ.entry_min_height, typ.entry_max_height)
 			if entry.is_airport {
 				height = 0
 			}
-
-			plane = &Plane{
-				typ: typ,
-
-				entry: entry,
-				exit:  exit,
-
-				Position:  entry.Position,
-				Direction: route.Direction,
-
-				start:     start,
-				fuel_left: typ.initial_fuel,
-
-				height:         height,
-				want_height:    height,
-				initial_height: height,
-
-				is_holding:   false,
-				is_hoovering: typ.can_hoover && entry.is_airport,
-
-				hold_at_navaid: exit.is_airport,
+			if entryAvailable(planes, entry, height, start) {
+				plane = newPlane(typ, board, route, start, height)
+				break
 			}
-
-			// no two planes from the same origin share the same altitude<
-			for _, other_plane := range planes {
-				if other_plane.entry == plane.entry &&
-					!other_plane.entry.is_airport &&
-					other_plane.initial_height == plane.initial_height &&
-					Ticks(Abs(int(other_plane.start-plane.start))) < REUSE_ENTRYPOINT_TIME {
-					// retry another plane
-					continue retry_plane
-				}
-			}
-
-			break
 		}
-
+		if plane == nil {
+			plane = lateFlight(r, planes, board, types, rules.last_plane_start)
+			if plane == nil {
+				return nil, fmt.Errorf("Cannot schedule %d flights. Change aircraft or difficulty", diff.num_planes)
+			}
+		}
 		planes = append(planes, plane)
 	}
 
@@ -486,7 +504,7 @@ func MakePlanes(rules *GameRules, board *Board, diff *Difficulty, seed int64) []
 		planes[n].callsign = rune(callsign + 'A')
 	}
 
-	return planes
+	return planes, nil
 }
 
 type ByTime []*Plane

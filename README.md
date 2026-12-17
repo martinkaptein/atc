@@ -1,68 +1,97 @@
-# ATC Air traffic controller game
+# ATC — Air Traffic Control
 
-This is a fork of [ndecker/atc](https://github.com/ndecker/atc), which is itself based on [Fastie ATC](https://atc.fastie.com/).
+A real-time air traffic control game for the terminal. Guide aircraft to their
+assigned exits and airports before the clock runs out. Keep them separated,
+watch their fuel and steer clear of restricted airspace.
 
-## Installation
+This is a fork of [ndecker/atc](https://github.com/ndecker/atc), based on
+[Will Fastie's ATC](https://atc.fastie.com/).
 
-Download the latest binary from the GitHub Releases page.
+## Play
 
-### Instructions for MacOS and Linux
+Download a binary from [GitHub Releases](https://github.com/martinkaptein/atc/releases).
+Choose `arm64` for Apple Silicon or `amd64` for an Intel Mac. Older releases
+use different filenames and may lack the controls described here.
+[Build from source](#build-from-source) for the latest changes.
 
-Download the binary for your platform, make it executable and run it:
+On macOS or Linux, rename the download to `atc`, open a terminal in the
+download directory and run the following commands.
 
-(example)
+```sh
+chmod +x atc
+./atc
 ```
-curl -LO https://github.com/martinkaptein/atc/releases/latest/download/atc_macOS-64bit
-chmod +x atc_macOS-64bit
-./atc_macOS-64bit
-```
- 
-Alternatively place it in your path to run it everywhere from the terminal:
-```
-cp atc_macOS-64bit /usr/local/bin/atc
-```
 
-*Substitute atc_macOS-64bit with your binary name according to your platform.*
+On Windows, rename the download to `atc.exe` and run `.\atc.exe` in PowerShell.
 
-Now you can run it by just typing `atc` in the terminal.
+Choose **Start Game** with the arrow keys and Enter. For your first game,
+try **ATC Standard** on **Beginner**. Each tick lasts 15 seconds. Press
+`,` to skip ahead while waiting for traffic.
 
-If any of the commands don't work, put a `sudo` before.
-Keep in mind that the binary builds may be outdated, for latest features please compile.
+## Controls
 
-## Building and compiling
+| Key | Action |
+| --- | --- |
+| `/` | Pause or resume. The clock, aircraft, fuel and queued commands all stop. |
+| `Esc` | Ask to quit the current game. Press `Y` to quit or `N` or `Esc` to cancel. |
+| `?` | Show help. Use the arrow keys or Space to change pages. |
+| `Tab` | Show flight plans. |
+| `,` | Advance one tick. |
+| Space, Enter or Backspace | Clear the command line. |
+| `R` after game over | Replay the same flight schedule. |
 
-Install Go 1.22+ for your platform from [the Go website](https://go.dev/dl/).
+Help and flight plans leave the clock running unless you pause first.
+Press `Esc` to close either panel. The quit prompt freezes play and preserves
+any command in progress. Cancelling returns you to the previous state.
+After game over, `Esc` leaves immediately. `Ctrl+C` interrupts the program
+without confirmation.
 
-Clone this repo:
+### Your first commands
 
-`git clone https://github.com/martinkaptein/atc.git`
-`cd atc`
+Type the aircraft's letter followed by a command. Commands take effect as
+soon as you finish typing them. For example, if aircraft A is waiting at
+an airport, type `AA3` to clear it for takeoff and climb to altitude 3.
 
-Run `go build ./...`.
+| Example | Meaning |
+| --- | --- |
+| `AS` | Check A's status. |
+| `AL2` or `AR2` | Turn left or right by two 45° steps. |
+| `AP` | Continue on the current heading. |
+| `AA1` through `AA5` | Assign an altitude. |
+| `AM` | Maintain the current altitude. |
+| `AH` | Hold at the next navigation aid (`*`). |
+| `A=` or `A%` | Turn onto the airport heading at the next navigation aid. |
+| `AA0` | Begin the approach. |
+| `AK` | Toggle helicopter hover. Helicopters fly forward on takeoff and use fuel while hovering. |
+| `.AR2` | Delay the turn by one tick when delays are enabled. Each extra dot adds a tick. |
 
-A `atc` should appear in the working folder.
+The [original ATC manual](manual/ATC_Users_Guide.pdf) covers the classic
+game and strategy. Use the in-game help for this version's controls.
 
-Make it executable and run it:
+## Build from source
 
-`chmod +x atc`
-`./atc`
+Install [Go](https://go.dev/dl/) 1.26 or newer and Git.
 
-Alternatively place it in your $PATH.
-
-## Windows
-
-Download the Windows executable from the GitHub Releases page.
-
-Windows build instructions:
-
-```
-go build ./...
+```sh
+git clone https://github.com/martinkaptein/atc.git
+cd atc
 go test ./...
+go build .
 ```
 
-Tested and working on cygwin.
+Run `./atc` to open the menu. To start directly on the standard board with
+the original rules, use `./atc MINUTES [PLANES]`. The minimum duration is
+16 minutes and the default is 26 aircraft. For example, `./atc 30 12`
+starts a 30-minute game with 12 aircraft.
 
-## Manual
+## Releases
 
-The original manual (pdf) for playing can be found under `/manual/ATC_Users_Guide.pdf` [here](/manual/ATC_Users_Guide.pdf).
-It is from [here](https://atc.fastie.com/instructions/how-to-play-atc.php).
+[GitHub Actions](.github/workflows/ci.yml) checks dependencies, runs
+`go vet` and the race-enabled tests, and builds the game on pushes and pull
+requests using the current and previous stable Go releases.
+
+To prepare a release, push a new version tag such as `v1.1.0` on the intended
+commit. Once the checks pass, Actions creates a **draft** with macOS, Linux
+and Windows binaries for amd64 and arm64, an Android arm64 terminal binary,
+and `SHA256SUMS`. Review the notes and test the downloads before publishing
+the draft on GitHub. Ordinary branch pushes never create a release.

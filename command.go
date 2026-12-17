@@ -91,7 +91,8 @@ func (ci *CommandInterpreter) KeyPressed(g *GameState, key rune) {
 	ci.last = ci.buf
 	ci.buf = ""
 
-	if cmd.delayed > 0 {
+	if cmd.valid && cmd.delayed > 0 && g.rules.delayed_commands {
+		ci.reply = ""
 		ci.delayed_commands = append(ci.delayed_commands, cmd)
 	} else {
 		plane := g.FindPlane(cmd.callsign)
@@ -103,14 +104,17 @@ func (ci *CommandInterpreter) KeyPressed(g *GameState, key rune) {
 func (ci *CommandInterpreter) Tick(g *GameState) {
 	ci.last_commanded_plane = nil
 
-	// TODO: old commands stay in delayed_commands with delayed < 0
+	pending := ci.delayed_commands[:0]
 	for _, cmd := range ci.delayed_commands {
-		cmd.delayed -= 1
-		if cmd.delayed == 0 {
-			plane := g.FindPlane(cmd.callsign)
-			_ = cmd.Apply(plane) // apply silently
+		cmd.delayed--
+		if cmd.delayed > 0 {
+			pending = append(pending, cmd)
+		} else {
+			cmd.Apply(g.FindPlane(cmd.callsign))
 		}
 	}
+	clear(ci.delayed_commands[len(pending):])
+	ci.delayed_commands = pending
 }
 
 func (ci *CommandInterpreter) Clear() {
